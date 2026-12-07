@@ -4,9 +4,9 @@ Custom QMK and VIA firmware for the TKD / Vertex Cycle7 wired PCB (`STM32F103`, 
 
 ## Features
 
-- **Reactive keystroke indicator:** LED remains off at idle, illuminates white while a key is held (`25` ms minimum pulse), and inserts a `35` ms dark blink gap on overlapping keystrokes so rapid typing blinks instead of staying solid.
-- **Caps Lock colour freeze:** Holds the current VIA-configured colour while Caps Lock is active and restores the previous reactive or lighting state on release.
-- **VIA support (`via` keymap):** Exposes `RGB_REAC` (`QK_KB_0`) and full `qmk_rgblight` controls. Selecting an animated effect (e.g. Rainbow Swirl, Breathing) in VIA yields reactive idle mode so the animation runs live; press `Fn + Del` (`RGB_REAC`) to re-enable reactive mode.
+- **Reactive keystroke indicator:** LED remains off at idle, illuminates with the configured keystroke colour (white by default) while a key is held (`25` ms minimum pulse), and inserts a `35` ms dark blink gap on overlapping keystrokes so rapid typing blinks instead of staying solid.
+- **Caps Lock colour freeze:** Holds the current VIA-configured underglow colour while Caps Lock is active and restores the previous reactive or lighting state on release.
+- **VIA Lighting integration (`via` keymap):** Exposes `RGB_REAC` (`QK_KB_0`), filters the VIA effect list to single-LED effects from the stock firmware (`Solid Color`, `Breathing`, `Rainbow Mood`, `Rainbow Swirl`, `Christmas`, `RGB Test`, `Twinkle`), and adds **Reactive Mode**, **Keystroke Brightness**, and **Keystroke Color** controls directly in the **Lighting** tab. Selecting an animated effect yields reactive idle mode so the animation runs live; press `Fn + Del` (`RGB_REAC`) or toggle **Reactive Mode** in VIA to switch back.
 - **Factory keymap defaults:** Top-left sends `Esc`, `Fn + Esc` sends `` ` ``, `Fn + 1..=` sends `F1..F12`, `Fn + Home` enters UF2 bootloader (`QK_BOOT`), and `Fn + Del` toggles `RGB_REAC`.
 
 ## Repository Layout

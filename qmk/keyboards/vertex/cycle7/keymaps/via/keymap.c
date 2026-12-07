@@ -2,7 +2,22 @@
 
 #define REACTIVE_MIN_ON_MS 25
 #define REACTIVE_BLINK_GAP_MS 35
-#define CYCLE7_KEYMAP_SIG 0xC7010001UL
+#define CYCLE7_KEYMAP_SIG 0xC7010002UL
+#define REACTIVE_CFG_MAGIC 0xA5
+
+enum {
+    id_reactive_enable     = 1,
+    id_reactive_color      = 2,
+    id_reactive_brightness = 3,
+};
+
+typedef struct {
+    uint8_t magic;
+    uint8_t enable;
+    uint8_t hue;
+    uint8_t sat;
+    uint8_t val;
+} reactive_cfg_t;
 
 typedef struct {
     bool    enable;
@@ -11,6 +26,14 @@ typedef struct {
     uint8_t sat;
     uint8_t val;
 } rgb_cfg_snapshot_t;
+
+static reactive_cfg_t reactive_cfg = {
+    .magic  = REACTIVE_CFG_MAGIC,
+    .enable = 1,
+    .hue    = 0,
+    .sat    = 0,
+    .val    = 255,
+};
 
 static rgb_cfg_snapshot_t last_cfg               = {0};
 static bool               initialized            = false;
@@ -22,6 +45,31 @@ static bool               blink_gap_active       = false;
 static bool               overlay_refresh_needed = false;
 static uint32_t           reactive_timer         = 0;
 static uint16_t           held_mask[MATRIX_ROWS] = {0};
+
+static void save_reactive_config(void) {
+    reactive_cfg.magic  = REACTIVE_CFG_MAGIC;
+    reactive_cfg.enable = reactive_on ? 1 : 0;
+    via_update_custom_config(&reactive_cfg, 0, sizeof(reactive_cfg));
+}
+
+static void load_reactive_config(void) {
+    reactive_cfg_t stored;
+    via_read_custom_config(&stored, 0, sizeof(stored));
+    if (stored.magic != REACTIVE_CFG_MAGIC) {
+        reactive_cfg = (reactive_cfg_t){
+            .magic  = REACTIVE_CFG_MAGIC,
+            .enable = 1,
+            .hue    = 0,
+            .sat    = 0,
+            .val    = 255,
+        };
+        reactive_on = true;
+        save_reactive_config();
+        return;
+    }
+    reactive_cfg = stored;
+    reactive_on  = (reactive_cfg.enable != 0);
+}
 
 static bool any_key_held(void) {
     for (uint8_t r = 0; r < MATRIX_ROWS; r++) {
@@ -81,9 +129,9 @@ static void apply_led_off(void) {
     rgblight_setrgb(0, 0, 0);
 }
 
-static void apply_flash_white(void) {
+static void apply_reactive_flash(void) {
     rgblight_timer_disable();
-    rgblight_sethsv_at(0, 0, 255, 0);
+    rgblight_sethsv_at(reactive_cfg.hue, reactive_cfg.sat, reactive_cfg.val, 0);
 }
 
 static void maybe_finish_reactive_flash(void) {
@@ -102,7 +150,7 @@ static void maybe_finish_reactive_flash(void) {
             reactive_timer         = timer_read32();
             overlay_refresh_needed = false;
             capture_cfg(&last_cfg);
-            apply_flash_white();
+            apply_reactive_flash();
         }
         return;
     }
@@ -133,7 +181,7 @@ static void apply_current_overlay(void) {
         apply_caps_color();
     } else if (reactive_on) {
         if (reactive_flash && !blink_gap_active) {
-            apply_flash_white();
+            apply_reactive_flash();
         } else {
             apply_led_off();
         }
@@ -155,15 +203,93 @@ static void init_overlay_if_needed(void) {
 
 bool via_command_kb(uint8_t *data, uint8_t length) {
     if (length >= 2 && data[0] == id_custom_set_value && data[1] == id_qmk_rgblight_channel) {
-        if (length >= 4 && data[2] == id_qmk_rgblight_effect && data[3] > 1) {
+        if (length >= 4 && data[2] == id_qmk_rgblight_effect && data[3] > 1 && reactive_on) {
             /* Yield reactive dark override when the user selects a VIA animation. */
             reactive_on      = false;
             reactive_flash   = false;
             blink_gap_active = false;
+            save_reactive_config();
         }
         overlay_refresh_needed = true;
     }
     return false;
+}
+
+void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
+    if (length < 3 || data[1] != id_custom_channel) {
+        data[0] = id_unhandled;
+        return;
+    }
+
+    switch (data[0]) {
+        case id_custom_set_value: {
+            switch (data[2]) {
+                case id_reactive_enable:
+                    if (length >= 4) {
+                        reactive_on      = (data[3] != 0);
+                        reactive_flash   = false;
+                        blink_gap_active = false;
+                        if (!caps_active) {
+                            apply_current_overlay();
+                        }
+                    }
+                    break;
+                case id_reactive_color:
+                    if (length >= 5) {
+                        reactive_cfg.hue = data[3];
+                        reactive_cfg.sat = data[4];
+                        if (reactive_flash && reactive_on && !caps_active && !blink_gap_active) {
+                            apply_reactive_flash();
+                        }
+                    }
+                    break;
+                case id_reactive_brightness:
+                    if (length >= 4) {
+                        reactive_cfg.val = data[3];
+                        if (reactive_flash && reactive_on && !caps_active && !blink_gap_active) {
+                            apply_reactive_flash();
+                        }
+                    }
+                    break;
+                default:
+                    data[0] = id_unhandled;
+                    break;
+            }
+            break;
+        }
+        case id_custom_get_value: {
+            switch (data[2]) {
+                case id_reactive_enable:
+                    if (length >= 4) {
+                        data[3] = reactive_on ? 1 : 0;
+                    }
+                    break;
+                case id_reactive_color:
+                    if (length >= 5) {
+                        data[3] = reactive_cfg.hue;
+                        data[4] = reactive_cfg.sat;
+                    }
+                    break;
+                case id_reactive_brightness:
+                    if (length >= 4) {
+                        data[3] = reactive_cfg.val;
+                    }
+                    break;
+                default:
+                    data[0] = id_unhandled;
+                    break;
+            }
+            break;
+        }
+        case id_custom_save: {
+            save_reactive_config();
+            break;
+        }
+        default: {
+            data[0] = id_unhandled;
+            break;
+        }
+    }
 }
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
@@ -178,6 +304,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             reactive_on      = !reactive_on;
             reactive_flash   = false;
             blink_gap_active = false;
+            save_reactive_config();
             if (!caps_active) {
                 apply_current_overlay();
             }
@@ -208,7 +335,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 reactive_flash   = true;
                 blink_gap_active = false;
                 reactive_timer   = timer_read32();
-                apply_flash_white();
+                apply_reactive_flash();
             } else if (!blink_gap_active) {
                 /* Force a dark gap across overlapping keypresses so rapid typing still blinks. */
                 blink_gap_active = true;
@@ -263,6 +390,7 @@ void keyboard_post_init_user(void) {
         eeconfig_init_via();
         eeconfig_update_user(CYCLE7_KEYMAP_SIG);
     }
+    load_reactive_config();
 }
 
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
