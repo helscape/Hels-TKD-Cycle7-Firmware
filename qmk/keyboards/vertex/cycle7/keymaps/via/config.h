@@ -1,3 +1,6 @@
 #pragma once
 
 #define VIA_EEPROM_CUSTOM_CONFIG_SIZE 5
+
+#define WS2812_SPI_SYNC
+#define WS2812_SPI_DIVISOR 8

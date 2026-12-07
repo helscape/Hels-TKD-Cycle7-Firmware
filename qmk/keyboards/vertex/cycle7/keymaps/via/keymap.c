@@ -3,7 +3,7 @@
 
 #define REACTIVE_MIN_ON_MS 25
 #define REACTIVE_BLINK_GAP_MS 35
-#define CYCLE7_KEYMAP_SIG 0xC7010002UL
+#define CYCLE7_KEYMAP_SIG 0xC7010003UL
 #define REACTIVE_CFG_MAGIC 0xA5
 #define REACTIVE_EFFECT_VALUE 255
 
@@ -127,49 +127,54 @@ static bool cfg_changed(const rgb_cfg_snapshot_t *prev) {
 }
 
 static void apply_led_off(void) {
+    overlay_refresh_needed = false;
     rgblight_timer_disable();
     rgblight_setrgb(0, 0, 0);
 }
 
 static void apply_reactive_flash(void) {
+    overlay_refresh_needed = false;
     rgblight_timer_disable();
     rgblight_sethsv_at(reactive_cfg.hue, reactive_cfg.sat, reactive_cfg.val, 0);
 }
 
-static void maybe_finish_reactive_flash(void) {
+static bool maybe_finish_reactive_flash(void) {
     if (!reactive_flash || !reactive_on || caps_active) {
-        return;
+        return false;
     }
     if (blink_gap_active) {
         if (!any_key_held()) {
-            reactive_flash         = false;
-            blink_gap_active       = false;
-            overlay_refresh_needed = false;
+            reactive_flash   = false;
+            blink_gap_active = false;
             capture_cfg(&last_cfg);
             apply_led_off();
+            return true;
         } else if (timer_elapsed32(reactive_timer) >= REACTIVE_BLINK_GAP_MS) {
-            blink_gap_active       = false;
-            reactive_timer         = timer_read32();
-            overlay_refresh_needed = false;
+            blink_gap_active = false;
+            reactive_timer   = timer_read32();
             capture_cfg(&last_cfg);
             apply_reactive_flash();
+            return true;
         }
-        return;
+        return false;
     }
     if (!any_key_held() && timer_elapsed32(reactive_timer) >= REACTIVE_MIN_ON_MS) {
-        reactive_flash         = false;
-        overlay_refresh_needed = false;
+        reactive_flash = false;
         capture_cfg(&last_cfg);
         apply_led_off();
+        return true;
     }
+    return false;
 }
 
 static void apply_caps_color(void) {
+    overlay_refresh_needed = false;
     rgblight_timer_disable();
     rgblight_sethsv_at(rgblight_get_hue(), rgblight_get_sat(), rgblight_get_val(), 0);
 }
 
 static void restore_normal_lighting(void) {
+    overlay_refresh_needed = false;
     if (rgblight_is_enabled()) {
         rgblight_mode_noeeprom(rgblight_get_mode());
     } else {
@@ -417,6 +422,8 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 
     if (IS_UNDERGLOW_KEYCODE(keycode)) {
         if (record->event.pressed) {
+            reactive_flash         = false;
+            blink_gap_active       = false;
             overlay_refresh_needed = true;
         } else {
             maybe_finish_reactive_flash();
@@ -463,23 +470,27 @@ void housekeeping_task_user(void) {
         rgblight_timer_disable();
     }
 
-    bool caps_on = host_keyboard_led_state().caps_lock;
+    bool did_overlay_update = false;
+    bool caps_on            = host_keyboard_led_state().caps_lock;
     if (caps_on != caps_was_on) {
-        caps_was_on            = caps_on;
-        caps_active            = caps_on;
-        blink_gap_active       = false;
-        reactive_flash         = (!caps_on && reactive_on && any_key_held() && rgblight_is_enabled());
+        caps_was_on      = caps_on;
+        caps_active      = caps_on;
+        blink_gap_active = false;
+        reactive_flash   = (!caps_on && reactive_on && any_key_held() && rgblight_is_enabled());
         if (reactive_flash) {
             reactive_timer = timer_read32();
         }
         overlay_refresh_needed = false;
         capture_cfg(&last_cfg);
         apply_current_overlay();
+        did_overlay_update = true;
     }
 
-    maybe_finish_reactive_flash();
+    if (!did_overlay_update) {
+        did_overlay_update = maybe_finish_reactive_flash();
+    }
 
-    if (overlay_refresh_needed || cfg_changed(&last_cfg)) {
+    if (!did_overlay_update && (overlay_refresh_needed || cfg_changed(&last_cfg))) {
         overlay_refresh_needed = false;
         capture_cfg(&last_cfg);
         if (caps_active || reactive_on) {
