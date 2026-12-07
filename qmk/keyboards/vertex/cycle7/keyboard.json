@@ -27,12 +27,12 @@
             "breathing": true,
             "rainbow_mood": true,
             "rainbow_swirl": true,
-            "snake": true,
-            "knight": true,
+            "snake": false,
+            "knight": false,
             "christmas": true,
-            "static_gradient": true,
+            "static_gradient": false,
             "rgb_test": true,
-            "alternating": true,
+            "alternating": false,
             "twinkle": true
         }
     },

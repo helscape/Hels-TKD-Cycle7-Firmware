@@ -266,10 +266,18 @@
           "label": "Underglow",
           "content": [
             {
+              "showIf": "{id_qmk_rgblight_effect} != 255",
               "label": "Brightness",
               "type": "range",
               "options": [0, 255],
               "content": ["id_qmk_rgblight_brightness", 2, 1]
+            },
+            {
+              "showIf": "{id_qmk_rgblight_effect} == 255",
+              "label": "Keystroke Brightness",
+              "type": "range",
+              "options": [0, 255],
+              "content": ["id_reactive_brightness", 0, 3]
             },
             {
               "label": "Effect",
@@ -291,48 +299,32 @@
                 ["Rainbow Swirl 4", 12],
                 ["Rainbow Swirl 5", 13],
                 ["Rainbow Swirl 6", 14],
-                ["Christmas", 24],
-                ["RGB Test", 35],
-                ["Twinkle 1", 37],
-                ["Twinkle 2", 38],
-                ["Twinkle 3", 39],
-                ["Twinkle 4", 40],
-                ["Twinkle 5", 41],
-                ["Twinkle 6", 42]
+                ["Christmas", 15],
+                ["RGB Test", 16],
+                ["Twinkle 1", 17],
+                ["Twinkle 2", 18],
+                ["Twinkle 3", 19],
+                ["Twinkle 4", 20],
+                ["Twinkle 5", 21],
+                ["Twinkle 6", 22],
+                ["Reactive Mode", 255]
               ]
             },
             {
-              "showIf": "{id_qmk_rgblight_effect} != 0",
+              "showIf": "{id_qmk_rgblight_effect} != 0 && {id_qmk_rgblight_effect} != 1 && {id_qmk_rgblight_effect} != 255",
               "label": "Effect Speed",
               "type": "range",
               "options": [0, 255],
               "content": ["id_qmk_rgblight_effect_speed", 2, 3]
             },
             {
-              "showIf": "{id_qmk_rgblight_effect} != 0 && {id_qmk_rgblight_effect} != 35",
+              "showIf": "{id_qmk_rgblight_effect} != 0 && {id_qmk_rgblight_effect} != 16 && {id_qmk_rgblight_effect} != 255",
               "label": "Color",
               "type": "color",
               "content": ["id_qmk_rgblight_color", 2, 4]
-            }
-          ]
-        },
-        {
-          "label": "Reactive Keystroke",
-          "content": [
-            {
-              "label": "Reactive Mode",
-              "type": "toggle",
-              "content": ["id_reactive_enable", 0, 1]
             },
             {
-              "showIf": "{id_reactive_enable} == 1",
-              "label": "Keystroke Brightness",
-              "type": "range",
-              "options": [0, 255],
-              "content": ["id_reactive_brightness", 0, 3]
-            },
-            {
-              "showIf": "{id_reactive_enable} == 1",
+              "showIf": "{id_qmk_rgblight_effect} == 255",
               "label": "Keystroke Color",
               "type": "color",
               "content": ["id_reactive_color", 0, 2]

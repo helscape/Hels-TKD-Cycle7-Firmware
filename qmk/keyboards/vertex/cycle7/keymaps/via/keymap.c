@@ -1,9 +1,11 @@
 #include QMK_KEYBOARD_H
+#include "raw_hid.h"
 
 #define REACTIVE_MIN_ON_MS 25
 #define REACTIVE_BLINK_GAP_MS 35
 #define CYCLE7_KEYMAP_SIG 0xC7010002UL
 #define REACTIVE_CFG_MAGIC 0xA5
+#define REACTIVE_EFFECT_VALUE 255
 
 enum {
     id_reactive_enable     = 1,
@@ -176,6 +178,42 @@ static void restore_normal_lighting(void) {
     }
 }
 
+static void apply_current_overlay(void);
+
+static void set_reactive_mode(bool enable) {
+    reactive_on      = enable;
+    reactive_flash   = false;
+    blink_gap_active = false;
+    save_reactive_config();
+    if (enable && !rgblight_is_enabled()) {
+        rgblight_enable();
+    }
+    if (!caps_active) {
+        apply_current_overlay();
+    }
+}
+
+static uint8_t mode_for_rgb_keycode(uint16_t keycode) {
+    switch (keycode) {
+        case RGB_MODE_PLAIN:
+            return RGBLIGHT_MODE_STATIC_LIGHT;
+        case RGB_MODE_BREATHE:
+            return RGBLIGHT_MODE_BREATHING;
+        case RGB_MODE_RAINBOW:
+            return RGBLIGHT_MODE_RAINBOW_MOOD;
+        case RGB_MODE_SWIRL:
+            return RGBLIGHT_MODE_RAINBOW_SWIRL;
+        case RGB_MODE_XMAS:
+            return RGBLIGHT_MODE_CHRISTMAS;
+        case RGB_MODE_RGBTEST:
+            return RGBLIGHT_MODE_RGB_TEST;
+        case RGB_MODE_TWINKLE:
+            return RGBLIGHT_MODE_TWINKLE;
+        default:
+            return 0;
+    }
+}
+
 static void apply_current_overlay(void) {
     if (caps_active) {
         apply_caps_color();
@@ -202,16 +240,37 @@ static void init_overlay_if_needed(void) {
 }
 
 bool via_command_kb(uint8_t *data, uint8_t length) {
-    if (length >= 2 && data[0] == id_custom_set_value && data[1] == id_qmk_rgblight_channel) {
-        if (length >= 4 && data[2] == id_qmk_rgblight_effect && data[3] > 1 && reactive_on) {
-            /* Yield reactive dark override when the user selects a VIA animation. */
+    if (length < 4 || data[1] != id_qmk_rgblight_channel || data[2] != id_qmk_rgblight_effect) {
+        return false;
+    }
+
+    if (data[0] == id_custom_set_value) {
+        if (data[3] == REACTIVE_EFFECT_VALUE) {
+            /* Reactive Mode is an Effect dropdown choice, not a separate VIA menu. */
+            if (!reactive_on || !rgblight_is_enabled()) {
+                set_reactive_mode(true);
+            }
+            raw_hid_send(data, length);
+            return true;
+        }
+        if (reactive_on) {
+            /* Yield the reactive dark override when a factory effect is chosen. */
             reactive_on      = false;
             reactive_flash   = false;
             blink_gap_active = false;
             save_reactive_config();
         }
         overlay_refresh_needed = true;
+        return false;
     }
+
+    if (data[0] == id_custom_get_value && reactive_on && rgblight_is_enabled()) {
+        /* Keep the Effect dropdown in sync with Fn + Del toggles. */
+        data[3] = REACTIVE_EFFECT_VALUE;
+        raw_hid_send(data, length);
+        return true;
+    }
+
     return false;
 }
 
@@ -301,13 +360,57 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 
     if (keycode == RGB_REAC) {
         if (record->event.pressed) {
-            reactive_on      = !reactive_on;
+            set_reactive_mode(!reactive_on);
+        }
+        return false;
+    }
+
+    if (keycode == QK_UNDERGLOW_MODE_NEXT || keycode == QK_UNDERGLOW_MODE_PREVIOUS) {
+        if (record->event.pressed) {
+            bool forward = (keycode == QK_UNDERGLOW_MODE_NEXT) != ((get_mods() & MOD_MASK_SHIFT) != 0);
+            if (reactive_on) {
+                reactive_on      = false;
+                reactive_flash   = false;
+                blink_gap_active = false;
+                save_reactive_config();
+                if (!rgblight_is_enabled()) {
+                    rgblight_enable();
+                }
+                rgblight_mode(forward ? RGBLIGHT_MODE_STATIC_LIGHT : RGBLIGHT_MODES);
+                overlay_refresh_needed = true;
+                if (!caps_active) {
+                    apply_current_overlay();
+                }
+                return false;
+            }
+            if (rgblight_is_enabled() && (forward ? rgblight_get_mode() >= RGBLIGHT_MODES : rgblight_get_mode() <= RGBLIGHT_MODE_STATIC_LIGHT)) {
+                set_reactive_mode(true);
+                return false;
+            }
+            overlay_refresh_needed = true;
+        } else {
+            maybe_finish_reactive_flash();
+        }
+        return true;
+    }
+
+    uint8_t direct_mode = mode_for_rgb_keycode(keycode);
+    if (direct_mode != 0) {
+        if (record->event.pressed) {
+            reactive_on      = false;
             reactive_flash   = false;
             blink_gap_active = false;
             save_reactive_config();
+            if (!rgblight_is_enabled()) {
+                rgblight_enable();
+            }
+            rgblight_mode(direct_mode);
+            overlay_refresh_needed = true;
             if (!caps_active) {
                 apply_current_overlay();
             }
+        } else {
+            maybe_finish_reactive_flash();
         }
         return false;
     }
