@@ -1,0 +1,9 @@
+__MACOSX/
+._*
+.DS_Store
+*.elf
+*.map
+*.tmp
+*.bin
+.build/
+qmk_firmware/
