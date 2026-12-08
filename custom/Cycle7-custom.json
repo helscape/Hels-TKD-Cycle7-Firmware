@@ -318,7 +318,7 @@
               "content": ["id_qmk_rgblight_effect_speed", 2, 3]
             },
             {
-              "showIf": "{id_qmk_rgblight_effect} != 0 && {id_qmk_rgblight_effect} != 16 && {id_qmk_rgblight_effect} != 255",
+              "showIf": "({id_qmk_rgblight_effect} >= 1 && {id_qmk_rgblight_effect} <= 5) || ({id_qmk_rgblight_effect} >= 17 && {id_qmk_rgblight_effect} <= 19)",
               "label": "Color",
               "type": "color",
               "content": ["id_qmk_rgblight_color", 2, 4]

@@ -6,6 +6,8 @@
 #define CYCLE7_KEYMAP_SIG 0xC7010003UL
 #define REACTIVE_CFG_MAGIC 0xA5
 #define REACTIVE_EFFECT_VALUE 255
+/* VIA's colour picker can produce a small non-zero sat for "white". */
+#define WHITE_SAT_THRESHOLD 32
 
 enum {
     id_reactive_enable     = 1,
@@ -47,6 +49,9 @@ static bool               blink_gap_active       = false;
 static bool               overlay_refresh_needed = false;
 static uint32_t           reactive_timer         = 0;
 static uint16_t           held_mask[MATRIX_ROWS] = {0};
+static bool               restore_white_sat      = false;
+static uint8_t            restore_white_hue      = 0;
+static uint8_t            restore_white_sat_val  = 0;
 
 static void save_reactive_config(void) {
     reactive_cfg.magic  = REACTIVE_CFG_MAGIC;
@@ -217,6 +222,51 @@ static uint8_t mode_for_rgb_keycode(uint16_t keycode) {
         default:
             return 0;
     }
+}
+
+/*
+ * Rainbow Mood/Swirl and Christmas drive their own hue, and Twinkle 4-6 pick a
+ * random hue. They all still read the configured saturation, so a white Solid
+ * Color (sat near zero) leaves them stuck on white until another colour is
+ * selected.
+ */
+static bool effect_cycles_hue(uint8_t mode) {
+    if (mode >= RGBLIGHT_MODE_RAINBOW_MOOD && mode <= RGBLIGHT_MODE_CHRISTMAS) {
+        return true;
+    }
+    return mode >= RGBLIGHT_MODE_TWINKLE + 3 && mode <= RGBLIGHT_MODE_TWINKLE_end;
+}
+
+/* Give hue-cycling effects a usable saturation when the stored colour is white
+ * or near-white, then put the original colour back when a static effect is
+ * selected again. Runs in housekeeping, so it also covers keycode changes. */
+static bool ensure_color_effect_saturation(void) {
+    if (!rgblight_is_enabled()) {
+        return false;
+    }
+    uint8_t mode = rgblight_get_mode();
+
+    if (effect_cycles_hue(mode)) {
+        if (rgblight_get_sat() < WHITE_SAT_THRESHOLD) {
+            restore_white_sat     = true;
+            restore_white_hue     = rgblight_get_hue();
+            restore_white_sat_val = rgblight_get_sat();
+            rgblight_sethsv_noeeprom(restore_white_hue, 255, rgblight_get_val());
+            return true;
+        }
+        if (restore_white_sat && (rgblight_get_sat() != 255 || rgblight_get_hue() != restore_white_hue)) {
+            /* The user adjusted the colour while the effect was running. */
+            restore_white_sat = false;
+        }
+        return false;
+    }
+
+    if (restore_white_sat) {
+        restore_white_sat = false;
+        rgblight_sethsv_noeeprom(rgblight_get_hue(), restore_white_sat_val, rgblight_get_val());
+        return true;
+    }
+    return false;
 }
 
 static void apply_current_overlay(void) {
@@ -468,6 +518,10 @@ void housekeeping_task_user(void) {
 
     if (caps_active || reactive_on) {
         rgblight_timer_disable();
+    }
+
+    if (ensure_color_effect_saturation()) {
+        capture_cfg(&last_cfg);
     }
 
     bool did_overlay_update = false;
