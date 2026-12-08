@@ -330,6 +330,27 @@
               "content": ["id_reactive_color", 0, 2]
             }
           ]
+        },
+        {
+          "label": "Capslock LED",
+          "content": [
+            {
+              "label": "Color Mode",
+              "type": "dropdown",
+              "content": ["id_caps_mode", 0, 4],
+              "options": [
+                ["Sync with Solid Color", 0],
+                ["Custom Color", 1],
+                ["Snap Current Effect", 2]
+              ]
+            },
+            {
+              "showIf": "{id_caps_mode} == 1",
+              "label": "Caps Lock Color",
+              "type": "color",
+              "content": ["id_caps_color", 0, 5]
+            }
+          ]
         }
       ]
     }

@@ -1,9 +1,10 @@
 #include QMK_KEYBOARD_H
 #include "raw_hid.h"
+#include "eeprom.h"
 
 #define REACTIVE_MIN_ON_MS 25
 #define REACTIVE_BLINK_GAP_MS 35
-#define CYCLE7_KEYMAP_SIG 0xC7010003UL
+#define CYCLE7_KEYMAP_SIG 0xC7010004UL
 #define REACTIVE_CFG_MAGIC 0xA5
 #define REACTIVE_EFFECT_VALUE 255
 /* VIA's colour picker can produce a small non-zero sat for "white". */
@@ -13,6 +14,14 @@ enum {
     id_reactive_enable     = 1,
     id_reactive_color      = 2,
     id_reactive_brightness = 3,
+    id_caps_mode           = 4,
+    id_caps_color          = 5,
+};
+
+enum {
+    CAPS_MODE_SYNC   = 0,
+    CAPS_MODE_CUSTOM = 1,
+    CAPS_MODE_SNAP   = 2,
 };
 
 typedef struct {
@@ -38,6 +47,33 @@ static reactive_cfg_t reactive_cfg = {
     .sat    = 0,
     .val    = 255,
 };
+
+/* Caps Lock settings are stored in the last three logical EEPROM bytes,
+ * outside VIA's regions, so the dynamic keymap address stays unchanged. */
+static uint8_t caps_mode = CAPS_MODE_SYNC;
+static uint8_t caps_hue  = 0;
+static uint8_t caps_sat  = 255;
+
+static void save_caps_config(void) {
+    void *addr = (void *)(uintptr_t)CAPS_CFG_EEPROM_ADDR;
+    eeprom_update_byte(addr + 0, caps_mode);
+    eeprom_update_byte(addr + 1, caps_hue);
+    eeprom_update_byte(addr + 2, caps_sat);
+}
+
+static void load_caps_config(void) {
+    void *addr = (void *)(uintptr_t)CAPS_CFG_EEPROM_ADDR;
+    caps_mode = eeprom_read_byte(addr + 0);
+    caps_hue  = eeprom_read_byte(addr + 1);
+    caps_sat  = eeprom_read_byte(addr + 2);
+    if (caps_mode > CAPS_MODE_SNAP) {
+        /* Erased/uninitialised EEPROM. */
+        caps_mode = CAPS_MODE_SYNC;
+        caps_hue  = 0;
+        caps_sat  = 255;
+        save_caps_config();
+    }
+}
 
 static rgb_cfg_snapshot_t last_cfg               = {0};
 static bool               initialized            = false;
@@ -174,8 +210,13 @@ static bool maybe_finish_reactive_flash(void) {
 
 static void apply_caps_color(void) {
     overlay_refresh_needed = false;
+    /* Stopping the timer leaves the LED at the colour the effect last drew. */
     rgblight_timer_disable();
-    rgblight_sethsv_at(rgblight_get_hue(), rgblight_get_sat(), rgblight_get_val(), 0);
+    if (caps_mode == CAPS_MODE_CUSTOM) {
+        rgblight_sethsv_at(caps_hue, caps_sat, rgblight_get_val(), 0);
+    } else if (caps_mode != CAPS_MODE_SNAP) {
+        rgblight_sethsv_at(rgblight_get_hue(), rgblight_get_sat(), rgblight_get_val(), 0);
+    }
 }
 
 static void restore_normal_lighting(void) {
@@ -365,6 +406,25 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
                         }
                     }
                     break;
+                case id_caps_mode:
+                    if (length >= 4) {
+                        caps_mode = data[3];
+                        save_caps_config();
+                        if (caps_active) {
+                            apply_current_overlay();
+                        }
+                    }
+                    break;
+                case id_caps_color:
+                    if (length >= 5) {
+                        caps_hue = data[3];
+                        caps_sat = data[4];
+                        save_caps_config();
+                        if (caps_active && caps_mode == CAPS_MODE_CUSTOM) {
+                            apply_current_overlay();
+                        }
+                    }
+                    break;
                 default:
                     data[0] = id_unhandled;
                     break;
@@ -387,6 +447,17 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
                 case id_reactive_brightness:
                     if (length >= 4) {
                         data[3] = reactive_cfg.val;
+                    }
+                    break;
+                case id_caps_mode:
+                    if (length >= 4) {
+                        data[3] = caps_mode;
+                    }
+                    break;
+                case id_caps_color:
+                    if (length >= 5) {
+                        data[3] = caps_hue;
+                        data[4] = caps_sat;
                     }
                     break;
                 default:
@@ -559,6 +630,7 @@ void keyboard_post_init_user(void) {
         eeconfig_update_user(CYCLE7_KEYMAP_SIG);
     }
     load_reactive_config();
+    load_caps_config();
 }
 
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
