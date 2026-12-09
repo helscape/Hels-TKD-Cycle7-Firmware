@@ -1,5 +1,7 @@
 # Hel's TKD Cycle7 Custom Firmware
 
+> **Do at your own risk (DWYOR).** I'm not responsible for bricked devices, dead SD cards, thermonuclear war, or you getting fired because the alarm app failed (like it did for me...). YOU are choosing to make these modifications, and if you point the finger at me for messing up your device, I will laugh at you. Your warranty will be void if you tamper with any part of your device/software.
+
 Unofficial QMK + VIA firmware for the TKD / Vertex Cycle7 wired PCB (`STM32F103`, single `WS2812B` indicator LED on `PB15`), by Hel. It keeps the factory keymap behaviour while adding reactive keystroke lighting, a configurable Caps Lock LED, and a VIA definition that matches the PCB's single LED. Not affiliated with TKD or the QMK project.
 
 ## Why flash this instead of stock
