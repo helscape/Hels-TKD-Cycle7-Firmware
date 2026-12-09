@@ -1,23 +1,36 @@
-# Cycle7 Wired — Custom QMK + VIA Firmware
+# Hel's TKD Cycle7 Custom Firmware
 
-Custom QMK + VIA firmware for the TKD / Vertex Cycle7 wired PCB (`STM32F103`, single `WS2812B` indicator LED on `PB15`). It keeps the factory keymap behaviour while adding reactive keystroke lighting, a configurable Caps Lock LED, and a VIA definition that matches the PCB's single LED.
+Unofficial QMK + VIA firmware for the TKD / Vertex Cycle7 wired PCB (`STM32F103`, single `WS2812B` indicator LED on `PB15`), by Hel. It keeps the factory keymap behaviour while adding reactive keystroke lighting, a configurable Caps Lock LED, and a VIA definition that matches the PCB's single LED. Not affiliated with TKD or the QMK project.
 
-## Features
+## Why flash this instead of stock
 
-- **Reactive keystroke indicator:** LED stays off at idle, lights with the configured keystroke colour (white by default) while a key is held (`25` ms minimum pulse), and inserts a `35` ms dark gap on overlapping keystrokes so fast typing blinks instead of staying solid.
-- **Caps Lock LED (`Lighting -> Capslock LED`):** three modes, persisted across reboots:
-  - **Sync with Solid Color** — Caps Lock uses the current underglow colour (factory behaviour).
-  - **Custom Color** — independent hue/saturation picker; Caps Lock can be red while Solid Color is white.
-  - **Snap Current Effect** — Caps Lock freezes the LED on the colour the active effect is showing at that moment; releasing Caps Lock resumes the effect.
-- **VIA Lighting integration (`via` keymap):** exposes `RGB_REAC` (`QK_KB_0`), restricts effects to the single-LED factory modes (`Solid Color`, `Breathing 1–4`, `Rainbow Mood 1–3`, `Rainbow Swirl 1–6`, `Christmas`, `RGB Test`, `Twinkle 1–6`), and integrates **Reactive Mode** into the **Underglow -> Effect** dropdown. Press `Fn + Del` (`RGB_REAC`), cycle with `RGB Mode +/-`, or pick **Reactive Mode** in VIA.
-- **Colour picker hygiene:** the `Color` control is only shown for effects that honour hue and saturation (`Solid Color`, `Breathing`, `Twinkle 1–3`). Hue-cycling effects (Rainbow Mood/Swirl, Christmas, Twinkle 4–6) hide it. Selecting one of those effects while the stored colour is white/near-white (`sat < 32`) automatically raises saturation to 255 and restores the original colour when you switch back.
-- **VIA Test Matrix:** `VIA_INSECURE = yes` is enabled so QMK reports real matrix rows instead of all zeros. This exposes the physical matrix to the host — see [Notes](#notes).
-- **WS2812 SPI stability:** `WS2812_SPI_SYNC` + `WS2812_SPI_DIVISOR 8` (4.5 MHz on the 36 MHz STM32F103 APB1 bus) prevent DMA lockups during rapid reactive updates.
-- **Factory keymap defaults:** top-left sends `Esc`, `Fn + Esc` sends `` ` ``, `Fn + 1..=` sends `F1..F12`, `Fn + Home` enters UF2 bootloader (`QK_BOOT`), `Fn + Del` toggles `RGB_REAC`.
+The stock firmware is a Vial build whose indicator LED only runs its fixed effect modes (Solid Color, Breathing 1–4, Rainbow Mood 1–3, Rainbow Swirl 1–6, Twinkle 1–6, Christmas, RGB Test). This firmware keeps the factory keymap and adds lighting behaviour the stock build does not offer:
+
+- **Reactive typing indicator.** The LED stays off at idle and lights in your chosen colour (white by default) while a key is held. Fast typing blinks instead of the LED staying solid: overlapping keystrokes get a 35 ms dark gap, and every press has a 25 ms minimum pulse. Keystroke colour and brightness are adjustable in VIA.
+- **Caps Lock LED with its own colour.** Stock ties the Caps Lock LED to the Solid Color effect. This firmware gives you three modes: stay synced with Solid Color (the factory behaviour), pick an independent colour (Caps Lock can be red while the underglow is white), or freeze the LED on whatever colour the active effect is showing at the moment you turn Caps Lock on. Your choice survives reboots.
+- **A VIA definition that matches the hardware.** The PCB has one LED, and the definition offers only the effects it can actually run, hides the colour picker for effects that ignore hue and saturation, and adds Reactive Mode to the effect dropdown.
+- **Typing behaviour you already know.** The keymap keeps its factory defaults: top-left is `Esc`, `Fn + Esc` is backtick, `Fn + 1..=` are `F1..F12`, `Fn + Home` enters the bootloader, and `Fn + Del` toggles Reactive Mode.
+- **Easy to reverse.** Copy `Cycle7.uf2` back onto the keyboard to restore the stock Vial firmware.
+
+## Flashing
+
+1. Keep the keyboard connected over USB and quickly double-click the yellow `RESET` button on the back of the PCB until the UF2 storage drive mounts.
+2. Copy `custom/Cycle7-custom.uf2` onto the mounted drive. To go back to stock, copy `Cycle7.uf2` instead.
+
+The firmware signature was bumped to `0xC7010004`, so the first boot after flashing resets the VIA EEPROM and restores the factory keymap. Re-apply any custom keymap or layout in VIA after that boot. Later flashes keep the keymap as long as the signature stays unchanged.
+
+## Configuring in VIA
+
+1. On Linux, grant your user access to the board in `/etc/udev/rules.d/99-via.rules`:
+   ```udev
+   KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="9a94", ATTRS{idProduct}=="9f70", MODE="0660", GROUP="input", TAG+="uaccess"
+   ```
+2. Open [usevia.app](https://usevia.app) in a WebHID-capable browser, enable **Use V3 definitions** in the Design tab, and load `custom/Cycle7-custom.json`.
+3. Reload the JSON whenever the definition changes (for example after adding the Capslock LED menu). VIA caches definitions in the browser.
 
 ## VIA menus
 
-Load `custom/Cycle7-custom.json` to get these menus:
+Load `custom/Cycle7-custom.json` to get these menus.
 
 ### Lighting -> Underglow
 
@@ -39,7 +52,15 @@ Load `custom/Cycle7-custom.json` to get these menus:
 
 Caps Lock settings are stored in the last three bytes of logical EEPROM (`1021–1023`). The dynamic keymap stays at its original address (`46`); VIA macro capacity is reduced by 3 bytes to make room.
 
-## Repository Layout
+## Technical notes
+
+- **Reactive Mode wiring.** Reactive Mode is exposed as the `RGB_REAC` keycode (`QK_KB_0`) and appears in the Underglow -> Effect dropdown. Press `Fn + Del`, cycle effects with `RGB Mode +/-`, or pick Reactive Mode in VIA.
+- **WS2812 SPI stability.** `WS2812_SPI_SYNC` plus `WS2812_SPI_DIVISOR 8` (4.5 MHz on the 36 MHz STM32F103 APB1 bus) prevent DMA lockups during rapid reactive updates.
+- **Colour picker hygiene.** VIA's picker can emit a tiny non-zero saturation for "white". Values below 32 are treated as white and temporarily raised to full saturation for hue-cycling effects (Rainbow Mood/Swirl, Christmas, Twinkle 4–6); the original colour returns when you switch back. The Color control only shows for effects that honour hue and saturation (Solid Color, Breathing 1–4, Twinkle 1–3).
+- **EEPROM layout.** Do not increase `VIA_EEPROM_CUSTOM_CONFIG_SIZE`. `DYNAMIC_KEYMAP_EEPROM_ADDR` is derived from `VIA_EEPROM_CONFIG_END`, so changing it shifts the stored keymap. Keyboard-specific settings belong in the reserved EEPROM tail instead.
+- **Security.** `VIA_INSECURE = yes` is enabled so the VIA Test Matrix reports real physical matrix rows instead of all zeros. Any process with access to the raw HID interface can reconstruct typing. The stock Vial firmware already ships unlocked, so this matches factory behaviour; remove `VIA_INSECURE` from `keymaps/via/rules.mk` if you need the Test Matrix disabled.
+
+## Repository layout
 
 | Path | Description |
 | :--- | :--- |
@@ -50,33 +71,14 @@ Caps Lock settings are stored in the last three bytes of logical EEPROM (`1021�
 | `Cycle7.uf2`, `Cycle7.json` | Stock factory Vial firmware and definition (restore backup) |
 | `Cycle7-Guide_of_firmware_flashing.pdf` | Official flashing instructions |
 
-## Flashing
+## Building from source
 
-1. Keep the keyboard connected over USB and quickly double-click the yellow `RESET` button on the back of the PCB until the UF2 storage drive mounts.
-2. Copy `custom/Cycle7-custom.uf2` onto the mounted drive (or `Cycle7.uf2` to restore stock Vial firmware).
-
-The firmware signature was bumped to `0xC7010004`, so the **first boot after flashing resets VIA EEPROM** and restores the factory keymap. Re-apply any custom keymap/layout in VIA after that boot. Later flashes keep their keymap as long as the signature is unchanged.
-
-## VIA Configuration
-
-1. On Linux, ensure user permissions exist for `9a94:9f70` in `/etc/udev/rules.d/99-via.rules`:
-   ```udev
-   KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="9a94", ATTRS{idProduct}=="9f70", MODE="0660", GROUP="input", TAG+="uaccess"
-   ```
-2. Open [usevia.app](https://usevia.app) in a WebHID-capable browser, enable **Use V3 definitions** in the **Design** tab, and load `custom/Cycle7-custom.json`.
-3. Reload the JSON whenever the definition changes (for example after adding the `Capslock LED` menu) — VIA caches definitions in the browser.
-
-## Building from Source
-
-Requires a working QMK environment (`qmk` CLI and `arm-none-eabi-gcc`) and a `qmk/qmk_firmware` checkout (`QMK_HOME`, defaults to `~/qmk_firmware`). The firmware is built from QMK commit `261e936c` (`VIA_PROTOCOL_VERSION 0x000D`).
+Requires a working QMK environment (`qmk` CLI and `arm-none-eabi-gcc`) and a `qmk/qmk_firmware` checkout (`QMK_HOME`, defaults to `~/qmk_firmware`). The firmware is built from [QMK](https://github.com/qmk/qmk_firmware) commit `261e936c` (`VIA_PROTOCOL_VERSION 0x000D`).
 
 ```bash
 QMK_HOME=/path/to/qmk_firmware ./scripts/build.sh via
 ```
 
-## Notes
+## License and attribution
 
-- **Security:** `VIA_INSECURE` makes the firmware answer `SWITCH_MATRIX_STATE` with real physical matrix rows. Any process with access to the raw HID interface can reconstruct typing. The stock Vial firmware already ships unlocked, so this matches factory behaviour; remove `VIA_INSECURE` from `keymaps/via/rules.mk` if you need Test Matrix disabled.
-- **Keymap corruption:** do not increase `VIA_EEPROM_CUSTOM_CONFIG_SIZE`. `DYNAMIC_KEYMAP_EEPROM_ADDR` is derived from `VIA_EEPROM_CONFIG_END`, so changing it shifts the stored keymap. Keyboard-specific settings belong in the reserved EEPROM tail instead.
-- **White effects:** VIA's colour picker can produce a tiny non-zero saturation for "white". Values below 32 are treated as white and temporarily raised to full saturation for hue-cycling effects.
-- **Stock firmware:** copy `Cycle7.uf2` back to the UF2 drive to restore the factory Vial firmware.
+This firmware is based on [QMK](https://github.com/qmk/qmk_firmware), which is licensed under the GPL, and QMK's license requires the source to rebuild any distributed binary to be available. The keyboard overlay, VIA definition, and build script in this repository, together with the pinned QMK commit above, are what you need to rebuild `Cycle7-custom.uf2`. "QMK Firmware" and its logo are trademarks of the QMK project; this project uses the name descriptively and is not affiliated with QMK or TKD.
